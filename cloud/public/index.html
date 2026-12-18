@@ -371,20 +371,21 @@ async function preload(s) {
   try {
     let blob = hostFiles.get(s.id); // eigene Datei als Host: nicht über den Server holen
     if (!blob) {
-      const r = await fetch(`/api/lobbies/${code}/blobs/${s.id}`);
-      if (!r.ok) throw new Error(r.status);
+      const r = await fetch(`/api/lobbies/${code}/blobs/${s.id}`).catch(() => null);
+      if (!r?.ok) throw Object.assign(new Error(r?.status), { retry: true });
       blob = await r.blob();
       blobs.set(s.id, blob);
       announce(); // ab jetzt kann dieser Browser den Sound auch an andere weitergeben
     }
     audioOut();
     buffers.set(s.id, await ctx.decodeAudioData(await blob.arrayBuffer()));
-  } catch {
+  } catch (e) {
     buffers.delete(s.id);
-    // später nochmal, falls das Gerät mit der Datei kurz weg war (höchstens 3-mal)
+    // Server voll, Gerät mit der Datei kurz weg o. Ä.: nicht aufgeben, solange man in der Lobby ist –
+    // nochmal nach 5, 10, 20, dann alle 30 Sekunden. Kann der Browser das Format nicht abspielen, hilft Warten nicht.
     const c = code, n = (retries.get(s.id) || 0) + 1;
     retries.set(s.id, n);
-    if (n <= 3) setTimeout(() => { if (code === c && sounds.some(x => x.id === s.id)) preload(s); }, 5000);
+    if (e?.retry) setTimeout(() => { if (code === c && sounds.some(x => x.id === s.id)) preload(s); }, Math.min(30000, 5000 * 2 ** (n - 1)));
   }
   grid.querySelector(`[data-id="${s.id}"]`)?.classList.remove('loading');
 }

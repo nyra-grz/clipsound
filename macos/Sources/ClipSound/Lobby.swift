@@ -571,12 +571,15 @@ final class Lobby: ObservableObject {
               (resp as? HTTPURLResponse)?.statusCode == 200,
               let data = try? Data(contentsOf: tmp),
               FileHash.hex(data) == sound.id else {
-            // Das Gerät mit der Datei war kurz weg o. Ä. – in ein paar Sekunden nochmal (höchstens 3-mal)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
-                guard self.code == code, self.phase != .off, !self.isHost else { return }
+            // Server voll, Gerät mit der Datei kurz weg o. Ä. – nicht aufgeben, solange man in der Lobby ist:
+            // nochmal nach 5, 10, 20, dann alle 30 Sekunden
+            DispatchQueue.main.async {
                 let tries = (self.failures[sound.id] ?? 0) + 1
                 self.failures[sound.id] = tries
-                if tries <= 3 { self.download(self.sounds.filter { $0.id == sound.id && $0.local == nil }) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + min(30, 5 * pow(2, Double(tries - 1)))) {
+                    guard self.code == code, self.phase != .off, !self.isHost else { return }
+                    self.download(self.sounds.filter { $0.id == sound.id && $0.local == nil })
+                }
             }
             return
         }

@@ -571,14 +571,19 @@ public sealed class Lobby
                 }
                 catch { }
                 finally { OnUi(() => _downloading.Remove(s.Id)); }
-                // Das Gerät mit der Datei war kurz weg o. Ä. – in ein paar Sekunden nochmal (höchstens 3-mal)
-                if (!ok) _ = Task.Delay(5000).ContinueWith(_ => OnUi(() =>
+                // Server voll, Gerät mit der Datei kurz weg o. Ä. – nicht aufgeben, solange man in der Lobby ist:
+                // nochmal nach 5, 10, 20, dann alle 30 Sekunden
+                if (!ok) OnUi(() =>
                 {
-                    if (Code != code || !Active || IsHost) return;
                     var tries = _failures.GetValueOrDefault(s.Id) + 1;
                     _failures[s.Id] = tries;
-                    if (tries <= 3) Download(Sounds.Where(x => x.Id == s.Id && x.Local is null).ToList());
-                }));
+                    var delay = TimeSpan.FromSeconds(Math.Min(30, 5 * Math.Pow(2, tries - 1)));
+                    _ = Task.Delay(delay).ContinueWith(_ => OnUi(() =>
+                    {
+                        if (Code != code || !Active || IsHost) return;
+                        Download(Sounds.Where(x => x.Id == s.Id && x.Local is null).ToList());
+                    }));
+                });
             });
         });
     }

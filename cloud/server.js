@@ -63,6 +63,8 @@ const HOST_GRACE = 60 * 1000;        // so lange wartet eine Lobby, wenn der Hos
 const SEND_START = 8000;             // so lange hat ein Gerät, um mit dem Schicken anzufangen
 const SEND_TIME = 45000;             // … und so lange, um fertig zu werden
 const MAX_RELAYS = 24;               // gleichzeitige Durchleitungen (jede hält höchstens MAX_FILE im Arbeitsspeicher)
+const MAX_PER_DEVICE = 4;            // so viele Dateien schickt ein Gerät gleichzeitig – sonst kommt es nicht hinterher
+const SLOT_WAIT = 20000;             // so lange wartet eine Anfrage auf einen freien Platz, statt sofort abgelehnt zu werden
 const MAX_DEVICES = 8;               // Geräte-Verbindungen pro Konto
 // Nur dieses Konto (Freak_dih) darf die Lautstärke anderer steuern – und nur, wenn es das selbst einschaltet.
 // Früher durfte das jeder, das wurde ausgenutzt.
@@ -186,7 +188,7 @@ function tooManyPulls(ip) {
   const list = (pulls.get(ip) || []).filter(t => now - t < 5 * 60 * 1000);
   list.push(now);
   pulls.set(ip, list);
-  return list.length > 600;
+  return list.length > 3000; // mehrere Leute im selben WLAN teilen sich eine IP
 }
 setInterval(() => {
   const now = Date.now();
@@ -224,9 +226,20 @@ function lobbyDevices(code, id) {
 const relays = new Map();   // rid → {id, ws, started, done, timer}
 const inflight = new Map(); // id → Promise<Buffer|null>: dieselbe Datei nur einmal gleichzeitig holen
 
-function askDevice(ws, id) {
+/** Warten, bis der Server und dieses Gerät wieder Platz für eine Durchleitung haben. */
+async function waitSlot(ws) {
+  const until = Date.now() + SLOT_WAIT;
+  while (relays.size >= MAX_RELAYS || ws.sending >= MAX_PER_DEVICE) {
+    if (!live(ws)) throw new Error('Gerät weg');
+    if (Date.now() > until) throw Object.assign(new Error('Server ausgelastet'), { busy: true });
+    await new Promise(r => setTimeout(r, 100));
+  }
+}
+
+async function askDevice(ws, id) {
+  await waitSlot(ws);
+  if (!live(ws)) throw new Error('Gerät weg');
   return new Promise((resolve, reject) => {
-    if (relays.size >= MAX_RELAYS) return reject(Object.assign(new Error('Server ausgelastet'), { busy: true }));
     const rid = crypto.randomBytes(16).toString('hex');
     const r = { id, ws, started: false };
     r.done = (err, buf) => {
