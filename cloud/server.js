@@ -25,11 +25,14 @@
 //            offered {req, id, name, by}          (an einen Gast: Host bietet einen Sound an)
 //            answered {req, id, name, ok, kind}   (an beide: Ergebnis; kind = ask | offer)
 //            closed {reason}                      (Lobby ist zu, danach Close 4410)
-//            setvolume {level, by}               (an ein Gerät: jemand stellt die Lautstärke ein, 0…1)
+//            setvolume {level, by}               (an ein Gerät: der Admin stellt die Lautstärke ein, 0…1)
+//            remotevolume {on}                    (nur an den Admin: ob er die Lautstärke anderer gerade steuern darf)
 //            send {rid, id}                       (bitte Datei id an PUT /api/relay/rid schicken)
 //   Client → play {id}, stop {}, ping {t}, ask {id}, offer {id, to}, answer {req, ok},
 //            volume {level, system}  (eigene Lautstärke melden; system = echte Lautsprecher, sonst nur App)
-//            setvolume {to, level}   (jeder bei jedem)
+//            setvolume {to, level}   (nur das Admin-Konto, und nur wenn es das für sich eingeschaltet hat)
+//            auth {token}            (optional: Konto-Token; nur das Admin-Konto bekommt darauf remotevolume)
+//            remotevolume {on}       (Admin: Lautstärke anderer steuern ein/aus, gilt für alle seine Verbindungen)
 //            have {ids}              (diese Dateien liegen bei mir – ersetzt die bisherige Liste)
 //            nosend {rid}            (die angefragte Datei habe ich doch nicht)
 //   In einer Clan-Session gibt es keinen Host; man kommt nur mit dem Ticket aus POST …/session hinein.
@@ -61,6 +64,10 @@ const SEND_START = 8000;             // so lange hat ein Gerät, um mit dem Schi
 const SEND_TIME = 45000;             // … und so lange, um fertig zu werden
 const MAX_RELAYS = 24;               // gleichzeitige Durchleitungen (jede hält höchstens MAX_FILE im Arbeitsspeicher)
 const MAX_DEVICES = 8;               // Geräte-Verbindungen pro Konto
+// Nur dieses Konto (Freak_dih) darf die Lautstärke anderer steuern – und nur, wenn es das selbst einschaltet.
+// Früher durfte das jeder, das wurde ausgenutzt.
+const ADMIN_EMAILS = new Set((process.env.ADMIN_EMAILS || 'office@oezdek.com').split(',').map(e => e.trim().toLowerCase()).filter(Boolean));
+const remoteVolumeOn = new Set();    // Konto-IDs von Admins, die es gerade eingeschaltet haben (nach Neustart wieder aus)
 
 const AUDIO_TYPES = {
   '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.opus': 'audio/ogg',
@@ -719,7 +726,7 @@ async function onMessage(ws, code, raw) {
   }
   if (msg.type === 'stop') return broadcast(code, { type: 'stop', by: ws.name, from: ws.id });
 
-  // Lautstärke: jedes Gerät meldet seine, jeder darf sie bei den anderen ändern
+  // Lautstärke: jedes Gerät meldet seine; ändern darf sie bei anderen nur der Admin, wenn er es eingeschaltet hat
   if (msg.type === 'volume' && typeof msg.level === 'number') {
     const level = Math.round(Math.min(1, Math.max(0, msg.level)) * 100) / 100;
     if (level === ws.volume && !!msg.system === ws.volumeSystem) return;
@@ -728,7 +735,22 @@ async function onMessage(ws, code, raw) {
     ws.volumeTimer = setTimeout(() => broadcast(code, { type: 'members', members: members(code) }), 150);
     return;
   }
+  if (msg.type === 'auth' && typeof msg.token === 'string') {
+    if (ws.authTried) return;
+    ws.authTried = true;
+    const user = await clans.userFromToken(db, msg.token);
+    if (!user || !user.verified || !ADMIN_EMAILS.has(String(user.email).toLowerCase())) return;
+    ws.adminId = user.id;
+    return sendTo(ws, { type: 'remotevolume', on: remoteVolumeOn.has(user.id) });
+  }
+  if (msg.type === 'remotevolume' && ws.adminId) {
+    if (msg.on === true) remoteVolumeOn.add(ws.adminId); else remoteVolumeOn.delete(ws.adminId);
+    const on = remoteVolumeOn.has(ws.adminId);
+    for (const set of lobbies.values()) for (const m of set) if (m.adminId === ws.adminId) sendTo(m, { type: 'remotevolume', on });
+    return;
+  }
   if (msg.type === 'setvolume' && typeof msg.level === 'number') {
+    if (!ws.adminId || !remoteVolumeOn.has(ws.adminId)) return;
     const target = findMember(code, msg.to);
     if (!target || target === ws) return;
     return sendTo(target, { type: 'setvolume', level: Math.min(1, Math.max(0, msg.level)), by: ws.name });

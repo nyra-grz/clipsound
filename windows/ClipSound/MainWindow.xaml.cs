@@ -931,6 +931,7 @@ public partial class MainWindow : Window
         LobbyName.Text = _settings.LobbyName ?? "";
         _lobby.GetSystemVolume = SystemVolume.Get;
         _lobby.SetSystemVolume = SystemVolume.Set;
+        _lobby.AccountToken = () => _account.Token;
         _lobby.Changed += () =>
         {
             // Lobby geöffnet, beigetreten oder Clan-Session gestartet: dorthin wechseln (wie am Mac)
@@ -1171,12 +1172,19 @@ public partial class MainWindow : Window
         if (!_volumePopupForLobby) return;
         if (!_lobby.Active) { VolumePopup.IsOpen = false; return; }
         VolumePopupTitle.Text = "Lautstärke der Geräte";
-        var ids = string.Join(",", _lobby.Members.Select(m => m.Id + (m.Volume is null ? "-" : "+")));
+        var ids = (_lobby.IsAdmin ? "A" : "") + (_lobby.RemoteVolumeOn ? "R" : "") + ":"
+                  + string.Join(",", _lobby.Members.Select(m => m.Id + (m.Volume is null ? "-" : "+")));
         if (ids != _volumeRowIds)
         {
             _volumeRowIds = ids;
             VolumeRows.Children.Clear();
             _volumeRows.Clear();
+            if (_lobby.IsAdmin)
+            {
+                var remote = new CheckBox { Content = "Lautstärke anderer steuern", IsChecked = _lobby.RemoteVolumeOn, Margin = new Thickness(0, 0, 0, 6) };
+                remote.Click += (_, _) => { _lobby.SetRemoteVolume(remote.IsChecked == true); UpdateVolumeRows(); };
+                VolumeRows.Children.Add(remote);
+            }
             foreach (var m in _lobby.Members)
             {
                 bool me = m.Id == _lobby.Me;
@@ -1192,7 +1200,7 @@ public partial class MainWindow : Window
                 else
                 {
                     var slider = new Slider { Minimum = 0, Maximum = 1, SmallChange = 0.02, LargeChange = 0.1, IsMoveToPointEnabled = true,
-                                              Value = m.Volume.Value };
+                                              Value = m.Volume.Value, IsEnabled = me || _lobby.RemoteVolumeOn };
                     var member = m;
                     slider.ValueChanged += (_, e) =>
                     {
@@ -1207,7 +1215,7 @@ public partial class MainWindow : Window
                 }
                 VolumeRows.Children.Add(row);
             }
-            VolumeHint.Text = "Stellt die echten Lautsprecher ein.";
+            VolumeHint.Text = _lobby.RemoteVolumeOn ? "Stellt die echten Lautsprecher ein." : "Du stellst nur deine eigenen Lautsprecher ein.";
             return;
         }
         foreach (var m in _lobby.Members)

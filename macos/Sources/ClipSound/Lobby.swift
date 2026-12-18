@@ -62,6 +62,10 @@ final class Lobby: ObservableObject {
     /// Host: wie viele eigene Sounds in der Lobby sind
     @Published private(set) var uploaded: (done: Int, total: Int)?
     @Published var requests: [LobbyRequest] = []
+    /// Nur das Admin-Konto: darf die Lautstärke anderer steuern (Schalter, standardmäßig aus)
+    @Published private(set) var isAdmin = false
+    /// Admin hat das Steuern fremder Lautstärke für sich eingeschaltet (sagt der Server)
+    @Published private(set) var remoteVolumeOn = false
     /// Kurze Meldung für die Oberfläche (z. B. „Daniel hat gestoppt“)
     @Published var note: String?
     /// Fehler, der die Lobby beendet hat
@@ -184,6 +188,7 @@ final class Lobby: ObservableObject {
         reportedVolume = nil
         syncTask?.cancel(); syncTask = nil
         code = ""; isHost = false; hostToken = nil; ticket = nil; hostName = ""
+        isAdmin = false; remoteVolumeOn = false
         members = []; sounds = []; requests = []; uploaded = nil
         hostFiles = [:]; hostIDs = [:]; failures = [:]
         onStop?()
@@ -232,11 +237,19 @@ final class Lobby: ObservableObject {
 
     // MARK: Lautstärke (versteckt: dreimal auf das Lautsprecher-Symbol klicken)
 
-    /// Stellt die Lautsprecher eines anderen Geräts ein (darf jeder)
+    /// Stellt die Lautsprecher eines anderen Geräts ein – nur das Admin-Konto, wenn es das eingeschaltet hat
+    /// (der Server prüft das auch selbst)
     func setVolume(of member: LobbyMember, to level: Double) {
-        guard member.id != me else { return }
+        guard member.id != me, isAdmin, remoteVolumeOn else { return }
         if let i = members.firstIndex(where: { $0.id == member.id }) { members[i].volume = level }
         send(["type": "setvolume", "to": member.id, "level": level])
+    }
+
+    /// Admin: Lautstärke anderer steuern ein/aus
+    func setRemoteVolume(_ on: Bool) {
+        guard isAdmin else { return }
+        remoteVolumeOn = on
+        send(["type": "remotevolume", "on": on])
     }
 
     /// Eigene Lautsprecher (auch der Host stellt sich selbst über diesen Weg ein)
@@ -407,6 +420,8 @@ final class Lobby: ObservableObject {
             if let t = msg["serverTime"] as? Double, bestRTT == .infinity { offset = t / 1000 - Date().timeIntervalSince1970 }
             setMembers(msg["members"])
             setSounds(msg["sounds"])
+            // Angemeldet? Konto mitteilen – nur das Admin-Konto bekommt darauf „remotevolume“
+            if let token = MainActor.assumeIsolated({ Account.shared.token }) { send(["type": "auth", "token": token]) }
             if isHost { hostLibraryChanged(pendingFiles) } // nach Neuverbindung Liste auffrischen
             else { announce() }
             // Lautstärke melden, auch wenn man sie selbst am Mac ändert
@@ -442,6 +457,9 @@ final class Lobby: ObservableObject {
         case "setvolume":
             guard let level = msg["level"] as? Double, let set = systemVolume?.set else { return }
             if set(level) { reportVolume() } // still, ohne Meldung
+        case "remotevolume":
+            isAdmin = true
+            remoteVolumeOn = msg["on"] as? Bool ?? false
         case "closed":
             problem = msg["reason"] as? String
         case "send":

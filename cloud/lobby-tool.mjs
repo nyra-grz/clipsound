@@ -150,12 +150,16 @@ if (mode === 'check') {
   let mem;
   do { mem = await H.next('members'); } while (!mem.members.some(m => m.volume === 0.42));
   ok(mem.members.find(m => m.id === gh.you).system === true, 'Host sieht die Lautstärke des Gasts (42 %, echte Lautsprecher)');
+  // Fremde Lautstärke stellen darf nur das Admin-Konto (wenn eingeschaltet) – ohne Konto kommt nichts an
   H.sendJ({ type: 'setvolume', to: gh.you, level: 0.8 });
-  const sv = await G.next('setvolume');
-  ok(sv.level === 0.8 && sv.by === 'Daniel', 'Host stellt den Gast auf 80 %');
+  ok(await G.none('setvolume'), 'Host ohne Admin-Konto kann den Gast nicht lauter/leiser stellen');
   G.sendJ({ type: 'setvolume', to: hh.you, level: 0.3 });
-  const sh = await H.next('setvolume');
-  ok(sh.level === 0.3 && sh.by === 'Lukas', 'Gast stellt den Host auf 30 %');
+  ok(await H.none('setvolume'), 'Gast ohne Admin-Konto kann den Host nicht lauter/leiser stellen');
+  G.sendJ({ type: 'auth', token: 'falsch' });
+  G.sendJ({ type: 'remotevolume', on: true });
+  ok(await G.none('remotevolume'), 'Falsches Konto-Token schaltet nichts frei');
+  G.sendJ({ type: 'setvolume', to: hh.you, level: 0.3 });
+  ok(await H.none('setvolume'), 'Auch danach kommt nichts beim Host an');
 
   const nope = await fetch(`${base}/api/lobbies/ZZZZZ`);
   ok(nope.status === 404, 'Falscher Code → 404');

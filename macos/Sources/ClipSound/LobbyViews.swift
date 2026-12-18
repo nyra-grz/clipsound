@@ -335,18 +335,23 @@ struct CodeBoxes: View {
     }
 }
 
-/// Versteckt: in einer Lobby dreimal auf das Lautsprecher-Symbol klicken. Jeder stellt hier die echten Lautsprecher
-/// jedes Geräts ein.
+/// Versteckt: in einer Lobby dreimal auf das Lautsprecher-Symbol klicken. Jeder stellt hier seine eigenen Lautsprecher ein
+/// und sieht die der anderen. Fremde Geräte stellen darf nur das Admin-Konto, wenn es den Schalter für sich einschaltet.
 struct VolumeMixer: View {
     @ObservedObject var lobby: Lobby
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Lautstärke der Geräte").font(.headline)
+            if lobby.isAdmin {
+                Toggle("Lautstärke anderer steuern", isOn: Binding(get: { lobby.remoteVolumeOn }, set: { lobby.setRemoteVolume($0) }))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+            }
             ForEach(lobby.members) { member in
                 VolumeRow(lobby: lobby, member: member)
             }
-            Text("Stellt die echten Lautsprecher ein.")
+            Text(lobby.remoteVolumeOn ? "Stellt die echten Lautsprecher ein." : "Du stellst nur deine eigenen Lautsprecher ein.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -363,7 +368,7 @@ private struct VolumeRow: View {
     @State private var editing = false
 
     private var isMe: Bool { member.id == lobby.me }
-    private var canEdit: Bool { member.volume != nil }
+    private var canEdit: Bool { member.volume != nil && (isMe || lobby.remoteVolumeOn) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {

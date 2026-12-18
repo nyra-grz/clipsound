@@ -295,12 +295,30 @@ public sealed class MainWindow
         _saveTimer = Ui.Every(TimeSpan.FromSeconds(1), () => { _saveTimer = 0; _settings.Save(); return false; });
     }
 
-    /// <summary>Lautstärke der anderen Geräte in der Lobby (stellt deren echte Lautsprecher)</summary>
+    /// <summary>Lautstärke der Geräte in der Lobby: die eigene stellen, die der anderen sehen.
+    /// Fremde stellen darf nur das Admin-Konto, wenn es den Schalter einschaltet.</summary>
     private void BuildMixer()
     {
         while (_mixer.GetFirstChild() is { } c) _mixer.Remove(c);
         _mixer.Append(Gtk.Separator.New(Gtk.Orientation.Horizontal));
         _mixer.Append(Ui.Label("Lautstärke der Geräte", "heading"));
+        var others = new List<Gtk.Scale>();
+        if (_lobby.IsAdmin)
+        {
+            var remote = Gtk.Switch.New();
+            remote.SetActive(_lobby.RemoteVolumeOn);
+            remote.SetValign(Gtk.Align.Center);
+            remote.OnStateSet += (_, e) =>
+            {
+                _lobby.SetRemoteVolume(e.State);
+                foreach (var o in others) o.SetSensitive(e.State);
+                return false;
+            };
+            var label = Ui.Label("Lautstärke anderer steuern");
+            label.SetHexpand(true);
+            label.SetXalign(0);
+            _mixer.Append(Ui.HBox(6, label, remote));
+        }
         foreach (var m in _lobby.Members)
         {
             bool me = m.Id == _lobby.Me;
@@ -310,6 +328,7 @@ public sealed class MainWindow
             s.SetValue(v);
             s.SetDrawValue(false);
             var member = m;
+            if (!me) { s.SetSensitive(_lobby.RemoteVolumeOn); others.Add(s); }
             s.OnValueChanged += (_, _) => { if (me) _lobby.SetOwnVolume(s.GetValue()); else _lobby.SetVolume(member, s.GetValue()); };
             _mixer.Append(s);
         }
@@ -679,6 +698,7 @@ public sealed class MainWindow
     {
         _lobby.GetSystemVolume = SystemVolume.Get;
         _lobby.SetSystemVolume = SystemVolume.Set;
+        _lobby.AccountToken = () => _account.Token;
         _lobby.Changed += () => { Render(); UpdateLobbyUi(); _lobbyDialog?.Update(); LobbyTestStep(); };
         _lobby.Note += Toast;
         _lobby.Ended += text =>

@@ -50,6 +50,12 @@ public sealed class Lobby
     /// <summary>Gast: Sounds des Hosts. Host: seine eigenen, sobald der Server sie listet.</summary>
     public List<LobbySound> Sounds { get; private set; } = new();
     public (int Done, int Total)? Uploaded { get; private set; }
+    /// <summary>Nur das Admin-Konto: darf die Lautstärke anderer steuern (Schalter, standardmäßig aus)</summary>
+    public bool IsAdmin { get; private set; }
+    /// <summary>Admin hat das Steuern fremder Lautstärke für sich eingeschaltet (sagt der Server)</summary>
+    public bool RemoteVolumeOn { get; private set; }
+    /// <summary>Konto-Token, falls angemeldet – der Server erkennt daran das Admin-Konto</summary>
+    public Func<string?>? AccountToken { get; set; }
     public bool Active => Phase != LobbyPhase.Off;
     public IEnumerable<LobbyMember> Guests => Members.Where(m => !m.Host && m.Id != Me);
 
@@ -160,6 +166,7 @@ public sealed class Lobby
         _volumeTimer?.Dispose(); _volumeTimer = null; _reportedVolume = null;
         _syncCts?.Cancel();
         Code = ""; IsHost = false; _hostToken = null; _ticket = null; HostName = "";
+        IsAdmin = false; RemoteVolumeOn = false;
         Members = new(); Sounds = new(); Uploaded = null;
         _hostFiles = new(); _hostIds = new(); _failures.Clear();
         Stop?.Invoke();
@@ -213,12 +220,21 @@ public sealed class Lobby
 
     // ---------- Lautstärke (versteckt: dreimal auf das Lautsprecher-Symbol klicken) ----------
 
-    /// <summary>Host stellt die Lautsprecher eines anderen Geräts ein</summary>
+    /// <summary>Stellt die Lautsprecher eines anderen Geräts ein – nur das Admin-Konto, wenn es das eingeschaltet hat
+    /// (der Server prüft das auch selbst)</summary>
     public void SetVolume(LobbyMember member, double level)
     {
-        if (member.Id == Me) return;
+        if (member.Id == Me || !IsAdmin || !RemoteVolumeOn) return;
         Members = Members.Select(m => m.Id == member.Id ? m with { Volume = level } : m).ToList();
         Send(new { type = "setvolume", to = member.Id, level });
+    }
+
+    /// <summary>Admin: Lautstärke anderer steuern ein/aus</summary>
+    public void SetRemoteVolume(bool on)
+    {
+        if (!IsAdmin) return;
+        RemoteVolumeOn = on;
+        Send(new { type = "remotevolume", on });
     }
 
     /// <summary>Eigene Lautsprecher</summary>
@@ -401,6 +417,8 @@ public sealed class Lobby
                 HostName = (string?)msg["host"] ?? "";
                 if (_bestRtt == double.MaxValue) _offset = (double)msg["serverTime"]! - NowMs;
                 SetMembers(msg["members"]); SetSounds(msg["sounds"]);
+                // Angemeldet? Konto mitteilen – nur das Admin-Konto bekommt darauf „remotevolume“
+                if (AccountToken?.Invoke() is { Length: > 0 } accountToken) Send(new { type = "auth", token = accountToken });
                 if (IsHost) HostLibraryChanged(_pendingFiles); // nach Neuverbindung Liste auffrischen
                 else Announce();
                 // Lautstärke melden, auch wenn man sie selbst in Windows ändert
@@ -442,6 +460,10 @@ public sealed class Lobby
                 if (SetSystemVolume?.Invoke(level) == true) ReportVolume(); // still, ohne Meldung
                 return;
             }
+            case "remotevolume":
+                IsAdmin = true;
+                RemoteVolumeOn = (bool?)msg["on"] ?? false;
+                break;
             case "closed": _closedReason = (string?)msg["reason"]; return;
             case "send":
                 if ((string?)msg["rid"] is { } rid && (string?)msg["id"] is { } sid) Serve(rid, sid);

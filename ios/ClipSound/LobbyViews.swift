@@ -197,13 +197,18 @@ struct LobbySheet: View {
         }
         if showVolumes {
             Section {
+                if lobby.isAdmin {
+                    Toggle("Lautstärke anderer steuern", isOn: Binding(get: { lobby.remoteVolumeOn }, set: { lobby.setRemoteVolume($0) }))
+                }
                 ForEach(lobby.members) { member in
                     DeviceVolumeRow(lobby: lobby, member: member)
                 }
             } header: {
                 Text("Geräte-Lautstärke")
             } footer: {
-                Text("Versteckt – 3× auf den Code tippen blendet das aus. Stellt die echten Lautsprecher der Geräte ein; dein iPhone über den eigenen Regler.")
+                Text(lobby.remoteVolumeOn
+                     ? "Versteckt – 3× auf den Code tippen blendet das aus. Stellt die echten Lautsprecher der Geräte ein; dein iPhone über den eigenen Regler."
+                     : "Versteckt – 3× auf den Code tippen blendet das aus. Dein iPhone stellst du über den eigenen Regler ein, die anderen Geräte siehst du nur.")
             }
         }
         if lobby.isHost {
@@ -245,6 +250,7 @@ private struct DeviceVolumeRow: View {
                 HStack(spacing: 8) {
                     Image(systemName: "speaker.fill").font(.caption).foregroundStyle(.secondary)
                     Slider(value: $value, in: 0...1) { editing = $0 }
+                        .disabled(!lobby.remoteVolumeOn)
                     Image(systemName: "speaker.wave.3.fill").font(.caption).foregroundStyle(.secondary)
                 }
                 if member.system == false {
