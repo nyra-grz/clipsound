@@ -39,6 +39,11 @@ public sealed class Account
 
     /// <summary>Datenschutzerklärung (gilt für alle Versionen)</summary>
     public static Uri PrivacyUrl => new(Server, "datenschutz");
+    public static Uri TermsUrl => new(Server, "nutzungsbedingungen");
+    public static Uri ImprintUrl => new(Server, "impressum");
+    /// <summary>Melde-Seite, mit dem Sound schon ausgefüllt (hinter dem #, geht erst beim Abschicken an den Server).</summary>
+    public static Uri ReportUrl(ClanSound s, string clan) =>
+        new(Server, $"melden#id={s.Id}&name={Uri.EscapeDataString(s.Name)}&wo={Uri.EscapeDataString("Clan " + clan)}");
 
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(60) };
     private readonly string _tokenFile;

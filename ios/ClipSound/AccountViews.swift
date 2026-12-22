@@ -123,7 +123,7 @@ private struct AccountAuth: View {
                     }
                 }
                 .clanCard()
-                Text("Mit einem Konto gilt die [Datenschutzerklärung](\(Account.privacyURL.absoluteString)). Deine Sounds bleiben auf deinen Geräten.")
+                Text("Mit einem Konto gelten die [Nutzungsbedingungen](\(Account.termsURL.absoluteString)) und die [Datenschutzerklärung](\(Account.privacyURL.absoluteString)). Teile nur Sounds, die du weitergeben darfst.")
                     .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             .padding(20)
@@ -330,6 +330,8 @@ struct ClanPage: View {
                             Spacer()
                             Button { Task { await room.takeToSolo(s) } } label: { Image(systemName: "square.and.arrow.down") }
                                 .buttonStyle(.borderless).disabled(!s.available || room.busy)
+                            Link(destination: Account.reportURL(s, clan: room.name)) { Image(systemName: "flag") }
+                                .buttonStyle(.borderless).accessibilityLabel("\(s.title) melden")
                             if room.isAdmin {
                                 Button { pendingDelete = s } label: { Image(systemName: "trash") }
                                     .buttonStyle(.borderless).tint(.red)

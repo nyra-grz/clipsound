@@ -25,6 +25,7 @@
 //   Alt (für ältere Apps): GET …/requests → {requests:[]}, POST …/approve → 404
 const crypto = require('crypto');
 
+const MAX_CLAN_MEMBERS = 50;                      // kleine Gruppen, keine öffentliche Tauschbörse (wer schon drin ist, bleibt)
 const CODE_TTL = 15 * 60 * 1000;                  // Mail-Code gilt 15 Minuten
 const INVITE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const uid = () => crypto.randomBytes(16).toString('hex');
@@ -333,7 +334,11 @@ async function handle(req, res, ctx) {
       const c = (await db.query('SELECT id, name FROM clans WHERE invite_code = $1', [code])).rows[0];
       if (!c) return json(res, 404, { error: 'Diese Einladung gilt nicht (mehr)' });
       if (!await role(c.id, me.id)) {
-        await db.query('INSERT INTO clan_members (clan_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [c.id, me.id]);
+        const r = await db.query(
+          `INSERT INTO clan_members (clan_id, user_id)
+           SELECT $1, $2 WHERE (SELECT count(*) FROM clan_members WHERE clan_id = $1) < $3 ON CONFLICT DO NOTHING`,
+          [c.id, me.id, MAX_CLAN_MEMBERS]);
+        if (!r.rowCount && !await role(c.id, me.id)) return json(res, 409, { error: `Dieser Clan ist voll (höchstens ${MAX_CLAN_MEMBERS} Mitglieder)` });
         later(hooks.membershipChanged, me.id);
         later(hooks.clanChanged, c.id);
       }

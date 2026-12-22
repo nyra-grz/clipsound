@@ -141,7 +141,7 @@ private struct AccountAuth: View {
                 .card(padding: 22)
                 .frame(maxWidth: 400)
 
-                Text("Mit einem Konto gilt die [Datenschutzerklärung](\(Account.privacyURL.absoluteString)). Deine Sounds bleiben auf deinen Geräten.")
+                Text("Mit einem Konto gelten die [Nutzungsbedingungen](\(Account.termsURL.absoluteString)) und die [Datenschutzerklärung](\(Account.privacyURL.absoluteString)). Teile nur Sounds, die du weitergeben darfst.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -230,6 +230,12 @@ private struct AccountHome: View {
             Section {
                 Link(destination: Account.privacyURL) {
                     Label("Datenschutzerklärung", systemImage: "hand.raised.fill")
+                }
+                Link(destination: Account.termsURL) {
+                    Label("Nutzungsbedingungen", systemImage: "doc.text.fill")
+                }
+                Link(destination: Account.imprintURL) {
+                    Label("Impressum", systemImage: "info.circle.fill")
                 }
                 Button("Konto löschen …", role: .destructive) { password = ""; confirmDelete = true }
                     .foregroundStyle(.red)

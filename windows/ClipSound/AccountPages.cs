@@ -129,13 +129,16 @@ public sealed class AccountPage : ContentControl
         }
         root.Children.Add(Ui.Card(form, 24));
 
-        var privacy = Ui.Caption("Mit einem Konto gilt die Datenschutzerklärung. Deine Sounds bleiben auf deinen Geräten.");
+        var privacy = Ui.Caption("Mit einem Konto gelten die Nutzungsbedingungen und die Datenschutzerklärung. Teile nur Sounds, die du weitergeben darfst.");
         privacy.TextAlignment = TextAlignment.Center;
         privacy.Margin = new Thickness(0, 18, 0, 4);
         root.Children.Add(privacy);
         var link = Ui.Link("Datenschutzerklärung", () => Relay.OpenInBrowser(Account.PrivacyUrl));
         link.HorizontalAlignment = HorizontalAlignment.Center;
         root.Children.Add(link);
+        var terms = Ui.Link("Nutzungsbedingungen", () => Relay.OpenInBrowser(Account.TermsUrl));
+        terms.HorizontalAlignment = HorizontalAlignment.Center;
+        root.Children.Add(terms);
 
         Content = Ui.Page(root);
     }
@@ -210,6 +213,10 @@ public sealed class AccountPage : ContentControl
         root.Children.Add(Ui.SectionTitle("Datenschutz"));
         root.Children.Add(Ui.Row(Ui.Glyph(""), "Datenschutzerklärung", "Deine Sounds bleiben auf deinen Geräten.",
             Ui.Glyph("", 14, "TextFillColorSecondaryBrush"), () => Relay.OpenInBrowser(Account.PrivacyUrl)));
+        root.Children.Add(Ui.Row(Ui.Glyph(""), "Nutzungsbedingungen", "Was du teilen darfst und was nicht.",
+            Ui.Glyph("", 14, "TextFillColorSecondaryBrush"), () => Relay.OpenInBrowser(Account.TermsUrl)));
+        root.Children.Add(Ui.Row(Ui.Glyph(""), "Impressum", "Wer hinter ClipSound steht.",
+            Ui.Glyph("", 14, "TextFillColorSecondaryBrush"), () => Relay.OpenInBrowser(Account.ImprintUrl)));
         var delete = Ui.Button("Konto löschen …", DeleteAccount, danger: true);
         root.Children.Add(Ui.Row(Ui.Glyph("", 16, "SystemFillColorCriticalBrush"), "Konto löschen",
             "Löscht E-Mail, Name, Passwort und Mitgliedschaften.", delete));
@@ -388,6 +395,7 @@ public sealed class ClanPage : ContentControl
             var take = Ui.IconButton("", async () => await _room.TakeToSoloAsync(snd), "In deine eigenen Sounds übernehmen");
             take.IsEnabled = s.Available;
             buttons.Children.Add(take);
+            buttons.Children.Add(Ui.IconButton("\uE7C1", () => Relay.OpenInBrowser(Account.ReportUrl(snd, _room.Name)), "Sound melden"));
             if (_room.IsAdmin)
                 buttons.Children.Add(Ui.IconButton("", async () =>
                 {

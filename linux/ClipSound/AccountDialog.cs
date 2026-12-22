@@ -146,7 +146,9 @@ public sealed class AccountDialog
         submit.SetHalign(Gtk.Align.Center);
         var privacy = Ui.Row("Datenschutzerklärung", "Deine Sounds bleiben auf deinen Geräten.", () => Open.Url(Account.PrivacyUrl.ToString()));
         privacy.AddSuffix(Gtk.Image.NewFromIconName("adw-external-link-symbolic"));
-        return Ui.VBox(18, status, switcher, fields, submit, problem, Ui.Group(null, null, privacy)).Margins(18);
+        var terms = Ui.Row("Nutzungsbedingungen", "Teile nur Sounds, die du weitergeben darfst.", () => Open.Url(Account.TermsUrl.AbsoluteUri));
+        terms.AddSuffix(Gtk.Image.NewFromIconName("adw-external-link-symbolic"));
+        return Ui.VBox(18, status, switcher, fields, submit, problem, Ui.Group(null, null, terms, privacy)).Margins(18);
     }
 
     // ---------- Konto + Clans ----------
@@ -189,6 +191,10 @@ public sealed class AccountDialog
 
         var privacy = Ui.Row("Datenschutzerklärung", null, () => Open.Url(Account.PrivacyUrl.ToString()));
         privacy.AddSuffix(Gtk.Image.NewFromIconName("adw-external-link-symbolic"));
+        var terms = Ui.Row("Nutzungsbedingungen", null, () => Open.Url(Account.TermsUrl.AbsoluteUri));
+        terms.AddSuffix(Gtk.Image.NewFromIconName("adw-external-link-symbolic"));
+        var imprint = Ui.Row("Impressum", null, () => Open.Url(Account.ImprintUrl.AbsoluteUri));
+        imprint.AddSuffix(Gtk.Image.NewFromIconName("adw-external-link-symbolic"));
         var delete = Ui.Row("Konto löschen", "E-Mail, Name, Passwort und Mitgliedschaften werden gelöscht. Eigene Clans übernimmt ein anderes Mitglied.", async () =>
         {
             var pw = await Ui.Prompt(_dialog, "Konto wirklich löschen?", "Zur Sicherheit dein Passwort. Das kann man nicht rückgängig machen.", "Endgültig löschen", password: true, destructive: true);
@@ -201,7 +207,7 @@ public sealed class AccountDialog
             Ui.Group(null, null, profile),
             _clanGroup,
             Ui.Group("Clan anlegen oder beitreten", "Mit einem Invite-Code bist du sofort drin – wie bei Discord.", create, join),
-            Ui.Group("Datenschutz", null, privacy, delete)).Margins(18);
+            Ui.Group("Rechtliches", null, privacy, terms, imprint, delete)).Margins(18);
     }
 
     private void FillClans()
@@ -319,6 +325,9 @@ public sealed class ClanPage
             take.SetValign(Gtk.Align.Center);
             take.SetSensitive(s.Available);
             row.AddSuffix(take);
+            var report = Ui.IconButton("dialog-warning-symbolic", "Sound melden", () => Open.Url(Account.ReportUrl(snd, r.Name).AbsoluteUri), "flat");
+            report.SetValign(Gtk.Align.Center);
+            row.AddSuffix(report);
             if (r.IsAdmin)
             {
                 var del = Ui.IconButton("user-trash-symbolic", "Aus dem Clan löschen (nur Admins)", async () =>

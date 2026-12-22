@@ -297,6 +297,8 @@ struct ClipSoundApp: App {
             }
             CommandGroup(replacing: .help) {
                 Button("Datenschutzerklärung") { NSWorkspace.shared.open(Account.privacyURL) }
+                Button("Nutzungsbedingungen") { NSWorkspace.shared.open(Account.termsURL) }
+                Button("Impressum") { NSWorkspace.shared.open(Account.imprintURL) }
             }
             CommandGroup(replacing: .newItem) {
                 Button("Sounds importieren …") { board.openImportPanel() }

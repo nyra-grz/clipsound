@@ -56,7 +56,7 @@ public static class Relay
 
     public static void OpenInBrowser(Uri url)
     {
-        try { Process.Start(new ProcessStartInfo(url.ToString()) { UseShellExecute = true }); } catch { }
+        try { Process.Start(new ProcessStartInfo(url.AbsoluteUri) { UseShellExecute = true }); } catch { }
     }
 }
 

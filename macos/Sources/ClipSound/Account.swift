@@ -36,6 +36,15 @@ final class Account: ObservableObject {
         ?? URL(string: "https://rooms-production-8e28.up.railway.app")!
     /// Datenschutzerklärung (gilt für alle Versionen)
     static var privacyURL: URL { server.appendingPathComponent("datenschutz") }
+    static var termsURL: URL { server.appendingPathComponent("nutzungsbedingungen") }
+    static var imprintURL: URL { server.appendingPathComponent("impressum") }
+    /// Melde-Seite, mit dem Sound schon ausgefüllt. Die Angaben stehen hinter dem # und gehen erst beim Abschicken an den Server.
+    static func reportURL(_ sound: ClanSound, clan: String) -> URL {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        let enc = { (s: String) in s.addingPercentEncoding(withAllowedCharacters: allowed) ?? "" }
+        return URL(string: "\(server.appendingPathComponent("melden").absoluteString)#id=\(sound.id)&name=\(enc(sound.name))&wo=\(enc("Clan " + clan))")!
+    }
 
     @Published private(set) var user: AccountUser?
     @Published private(set) var clans: [ClanSummary] = []

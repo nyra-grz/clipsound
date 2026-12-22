@@ -44,6 +44,7 @@ Ein schnelles Soundboard für Meme-Sounds: Klick oder Tastendruck spielt den Sou
 - **Clans** funktionieren wie Discord-Server: Wer den Invite-Code oder den Link `…/c/CODE` hat, ist sofort drin. Admins können einen neuen Code erzeugen, Leute entfernen und Sounds löschen; der Besitzer kann den Clan auflösen.
 - **Der Server speichert keine Audio-Dateien.** In der Datenbank stehen nur Listen (Dateiname, Größe, SHA-256). Braucht jemand einen Sound, bittet der Server ein Gerät, das ihn hat, und reicht die Datei im Arbeitsspeicher direkt weiter. Ein Clan-Sound ist also nur zu haben, solange jemand mit dem Sound ClipSound offen hat.
 - Datenschutzerklärung: `/datenschutz` auf dem Server, in allen Apps verlinkt (Konto-Ansicht, Mac: Hilfe-Menü, Windows und Linux: Einstellungen, iPhone: Lobby-Blatt). Das Konto lässt sich in jeder App löschen.
+- Rechtliches: `/impressum`, `/nutzungsbedingungen`, `/melden` (Sound melden, ohne Konto) und `/moderation` (nur Admin-Konto: Meldungen ansehen, Sounds über die Prüfsumme überall sperren). Clans haben höchstens 50 Mitglieder.
 - Testen: `node cloud/lobby-tool.mjs check <url>` (Lobby) und `DATABASE_URL=… node cloud/lobby-tool.mjs clan-check <url>` (Konten, Clans, Clan-Session).
 
 ## Updates

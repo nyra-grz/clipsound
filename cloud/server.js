@@ -15,6 +15,7 @@
 //   GET  /api/lobbies/:code/blobs/:id                             → Audio (von einem Gerät in der Lobby)
 //   PUT  /api/relay/:rid                    Rohdaten der Datei     (Antwort eines Geräts auf „send“)
 //   Host-Anfragen tragen „Authorization: Bearer <hostToken>“.
+//   Meldungen und gesperrte Sounds: moderation.js
 //   Clans: GET|POST /api/clans/:id/sounds, DELETE /api/clans/:id/sounds/:sid (Admin),
 //          GET /api/clans/:id/blobs/:sid, POST /api/clans/:id/session → {code, ticket}; Rest in clans.js
 //
@@ -51,6 +52,8 @@ const crypto = require('crypto');
 const { Pool } = require('pg');
 const { WebSocketServer } = require('ws');
 const clans = require('./clans');
+const moderation = require('./moderation');
+const { isBlocked } = moderation;
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -113,6 +116,7 @@ async function migrate() {
     );
   `);
   await clans.migrate(db); // Accounts & Clans (additiv, bricht die Lobbys nicht)
+  await moderation.migrate(db);
   await db.query('INSERT INTO server_secrets (name, value) VALUES ($1, $2) ON CONFLICT DO NOTHING',
     ['session-ticket', crypto.randomBytes(32).toString('hex')]);
   ticketSecret = (await db.query('SELECT value FROM server_secrets WHERE name = $1', ['session-ticket'])).rows[0].value;
@@ -341,10 +345,11 @@ async function getLobby(code) {
 /** Nur Sounds, die gerade jemand in der Lobby (bzw. im Clan) auf dem Gerät hat */
 async function lobbySounds(code) {
   const { rows } = await db.query('SELECT id, name, size FROM lobby_sounds WHERE code = $1 ORDER BY pos', [code]);
-  return rows.filter(r => lobbyDevices(code, r.id).length > 0);
+  return rows.filter(r => !isBlocked(r.id) && lobbyDevices(code, r.id).length > 0);
 }
 
 async function soundIn(code, id) {
+  if (isBlocked(id)) return null;
   const { rows } = await db.query('SELECT id, name, size FROM lobby_sounds WHERE code = $1 AND id = $2', [code, id]);
   return rows[0] || null;
 }
@@ -395,7 +400,7 @@ async function setSounds(req, res, lobby) {
     const name = cleanFileName(s.name);
     const size = Math.floor(Number(s.size));
     if (!isId(s.id) || !name || seen.has(s.id)) continue;
-    if (!(size > 0 && size <= MAX_FILE) || total + size > MAX_LOBBY || list.length >= MAX_SOUNDS) { skipped.push(String(s.name)); continue; }
+    if (isBlocked(s.id) || !(size > 0 && size <= MAX_FILE) || total + size > MAX_LOBBY || list.length >= MAX_SOUNDS) { skipped.push(String(s.name)); continue; }
     seen.add(s.id); total += size;
     list.push({ id: s.id, name, size });
   }
@@ -462,7 +467,7 @@ function presence(clanId) {
 async function sendWant(ws) {
   const { rows } = await db.query(
     'SELECT DISTINCT s.id, s.size FROM clan_sounds s JOIN clan_members m ON m.clan_id = s.clan_id WHERE m.user_id = $1', [ws.userId]);
-  sendTo(ws, { type: 'want', sounds: rows });
+  sendTo(ws, { type: 'want', sounds: rows.filter(s => !isBlocked(s.id)) });
 }
 
 /** Sounds eines Clans haben sich geändert: Geräte der Mitglieder neu suchen lassen, Session angleichen. */
@@ -471,6 +476,13 @@ async function clanSoundsChanged(clanId) {
   const code = sessionOf(clanId);
   if (code) await syncSessionSounds(code, clanId);
   notifyClan(clanId);
+}
+
+/** Sound gesperrt oder wieder freigegeben: alle Lobbys und Clans, in denen er vorkommt, neu laden lassen. */
+async function blockedChanged(id) {
+  for (const code of lobbies.keys()) soundsChanged(code);
+  const { rows } = await db.query('SELECT clan_id FROM clan_sounds WHERE id = $1', [id]);
+  for (const { clan_id } of rows) await clanSoundsChanged(clan_id);
 }
 
 /** Clans eines Nutzers haben sich geändert (beigetreten, ausgetreten, entfernt, angelegt, aufgelöst). */
@@ -520,7 +532,7 @@ async function clanMedia(req, res, p) {
   if (tail === 'sounds' && req.method === 'GET') {
     const { rows } = await db.query(
       'SELECT s.id, s.name, s.size, u.name AS "by" FROM clan_sounds s LEFT JOIN users u ON u.id = s.added_by WHERE s.clan_id = $1 ORDER BY s.pos', [clanId]);
-    json(res, 200, { sounds: rows.map(s => ({ ...s, available: clanDevices(clanId, s.id).length > 0 })) });
+    json(res, 200, { sounds: rows.filter(s => !isBlocked(s.id)).map(s => ({ ...s, available: clanDevices(clanId, s.id).length > 0 })) });
     return true;
   }
 
@@ -536,6 +548,7 @@ async function clanMedia(req, res, p) {
     for (const s of Array.isArray(body.sounds) ? body.sounds : []) {
       const name = cleanFileName(s.name), size = Math.floor(Number(s.size));
       if (!isId(s.id) || !name) { skipped.push(String(s.name)); continue; }
+      if (isBlocked(s.id)) { skipped.push(String(s.name)); continue; }
       if (existing.has(s.id)) continue;
       if (!(size > 0 && size <= MAX_FILE) || total + size > MAX_LOBBY || count >= MAX_SOUNDS) { skipped.push(String(s.name)); continue; }
       await db.query('INSERT INTO clan_sounds (clan_id, id, name, size, pos, added_by) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING',
@@ -560,6 +573,7 @@ async function clanMedia(req, res, p) {
   if (tail.startsWith('blobs/')) {
     const id = tail.slice(6);
     if (req.method === 'PUT') { json(res, 410, { error: 'Sounds werden nicht mehr hochgeladen – bitte ClipSound aktualisieren.' }); return true; }
+    if (isBlocked(id)) { json(res, 451, { error: 'Dieser Sound wurde gesperrt' }); return true; }
     const row = (await db.query('SELECT name FROM clan_sounds WHERE clan_id = $1 AND id = $2', [clanId, id])).rows[0];
     if (!row) { json(res, 404, { error: 'Nicht gefunden' }); return true; }
     await pull(req, res, id, row.name, () => clanDevices(clanId, id));
@@ -650,6 +664,8 @@ async function route(req, res) {
     return json(res, 404, { error: 'Nicht gefunden' });
   }
 
+  if (await moderation.handle(req, res, p, { db, readBody, json, ip, admins: ADMIN_EMAILS, blockedChanged })) return;
+
   if (p.startsWith('/api/account') || p.startsWith('/api/clans')) {
     if (await clanMedia(req, res, p)) return; // Clan-Sounds/Session (brauchen die Geräte-Verbindungen)
     await clans.handle(req, res, { db, readBody, json, hooks: { membershipChanged, userGone, clanGone, clanChanged: notifyClan, presence } });
@@ -657,7 +673,7 @@ async function route(req, res) {
   }
 
   const rel = p === '/' || /^\/l\/[A-Za-z0-9]+$/.test(p) ? 'index.html'
-    : p === '/datenschutz' ? 'datenschutz.html'
+    : ['/datenschutz', '/nutzungsbedingungen', '/impressum', '/melden', '/moderation'].includes(p) ? p.slice(1) + '.html'
     : /^\/c\/[A-Za-z0-9-]+$/.test(p) ? 'einladung.html'
     : path.basename(p);
   const type = STATIC_TYPES[path.extname(rel)];
@@ -732,6 +748,7 @@ async function onMessage(ws, code, raw) {
   if (deviceMessage(ws, msg, () => soundsChanged(code))) return;
 
   if (msg.type === 'play' && isId(msg.id)) {
+    if (isBlocked(msg.id)) return;
     ws.plays = ws.plays.filter(t => now - t < 1000);
     if (ws.plays.length >= 8) return; // max. 8 Sounds pro Sekunde pro Person
     ws.plays.push(now);

@@ -89,6 +89,8 @@ struct SettingsSheet: View {
                 if icon.image != nil { homeScreenSection }
                 Section {
                     Link("Datenschutzerklärung", destination: Account.privacyURL)
+                    Link("Nutzungsbedingungen", destination: Account.termsURL)
+                    Link("Impressum", destination: Account.imprintURL)
                     LabeledContent("Version", value: version)
                 }
             }

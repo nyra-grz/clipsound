@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meldungen – ClipSound</title>
+<style>
+  :root { --bg: #0c0e16; --panel: rgba(255,255,255,.05); --text: #f4f5fa; --muted: #8a8fa6; --line: rgba(255,255,255,.09); --accent: #ffc371; }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); }
+  body {
+    margin: 0; color: var(--text);
+    font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
+    background: radial-gradient(900px 500px at 10% -10%, rgba(255,95,109,.14), transparent 60%), var(--bg);
+  }
+  main { max-width: 720px; margin: 0 auto; padding: 48px 16px 80px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 6px; letter-spacing: -.02em; }
+  h2 { font-size: 20px; margin: 40px 0 10px; letter-spacing: -.01em; }
+  h3 { font-size: 16px; margin: 24px 0 6px; }
+  p, li { color: #d5d8e6; }
+  ul { padding-left: 20px; }
+  li { margin: 4px 0; }
+  a { color: var(--accent); }
+  .stand { color: var(--muted); font-size: 14px; margin: 0 0 24px; }
+  .kurz { padding: 16px 20px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); }
+  .kurz ul { margin: 8px 0 0; }
+  .back { display: inline-block; margin-bottom: 24px; color: var(--muted); text-decoration: none; font-size: 14px; }
+  label { display: block; margin: 18px 0 6px; font-weight: 600; }
+  label small { color: var(--muted); font-weight: 400; }
+  input, select, textarea { width: 100%; padding: 11px 12px; font: inherit; color: var(--text); background: #171a26; border: 1px solid #5d6379; border-radius: 8px; }
+  textarea { min-height: 130px; resize: vertical; }
+  button { margin-top: 20px; padding: 11px 18px; font: inherit; font-weight: 600; color: #0c0e16; background: var(--accent); border: 0; border-radius: 8px; cursor: pointer; }
+  button:disabled { opacity: .6; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+<a class="back" href="/">← ClipSound</a>
+<h1>Meldungen</h1>
+<form id="login">
+  <label for="mail">E-Mail</label><input id="mail" type="email" autocomplete="username" required>
+  <label for="pw">Passwort</label><input id="pw" type="password" autocomplete="current-password" required>
+  <button>Anmelden</button>
+</form>
+<p id="status" role="status"></p>
+<div id="app" hidden>
+  <div id="reports"></div>
+  <h2>Gesperrte Sounds</h2>
+  <div id="blocked"></div>
+  <button id="logout">Abmelden</button>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let token = sessionStorage.getItem('clipsound-admin');
+async function api(path, body) {
+  const r = await fetch('/api/' + path, { method: body ? 'POST' : 'GET',
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: body && JSON.stringify(body) });
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.error);
+  return d;
+}
+const say = m => { $('status').textContent = m; };
+const el = (tag, text) => { const e = document.createElement(tag); e.textContent = text; return e; };
+function button(label, path, body) {
+  const b = el('button', label);
+  b.style.marginRight = '10px';
+  b.onclick = async () => { b.disabled = true; try { await api(path, body); await load(); } catch (e) { say(e.message); b.disabled = false; } };
+  return b;
+}
+async function load() {
+  const d = await api('admin/reports');
+  $('login').hidden = true; $('app').hidden = false; say('');
+  $('reports').replaceChildren(...d.reports.map(r => {
+    const s = document.createElement('section');
+    const message = el('p', r.message); message.style.whiteSpace = 'pre-wrap'; message.style.overflowWrap = 'anywhere';
+    s.append(el('h2', r.sound_name + (r.done ? ' (erledigt)' : '')),
+      el('p', [r.reason, r.place, r.email, new Date(r.created_at).toLocaleString('de-AT')].filter(Boolean).join(' · ')), message);
+    if (r.sound_id) s.append(button(r.blocked ? 'Sperre aufheben' : 'Überall sperren', 'admin/block', { id: r.sound_id, name: r.sound_name, on: !r.blocked }));
+    else s.append(el('p', 'Ohne Prüfsumme gemeldet, kann nicht automatisch gesperrt werden.'));
+    s.append(button(r.done ? 'Wieder öffnen' : 'Erledigt', 'admin/report', { id: r.id, done: !r.done }));
+    return s;
+  }));
+  if (!d.reports.length) $('reports').append(el('p', 'Keine Meldungen.'));
+  $('blocked').replaceChildren(...d.blocked.map(b => {
+    const s = document.createElement('div');
+    s.append(el('p', b.name || b.id), button('Sperre aufheben', 'admin/block', { id: b.id, on: false }));
+    return s;
+  }));
+  if (!d.blocked.length) $('blocked').append(el('p', 'Keine.'));
+}
+$('login').onsubmit = async e => {
+  e.preventDefault();
+  try {
+    token = (await api('account/login', { email: $('mail').value, password: $('pw').value })).token;
+    sessionStorage.setItem('clipsound-admin', token); $('pw').value = '';
+    await load();
+  } catch (err) { say(err.message); }
+};
+$('logout').onclick = async () => {
+  try { await api('account/logout', {}); } catch (e) { return say(e.message); }
+  sessionStorage.removeItem('clipsound-admin'); location.reload();
+};
+if (token) load().catch(e => { token = null; sessionStorage.removeItem('clipsound-admin'); say(e.message); });
+</script>
+</main>
+</body>
+</html>

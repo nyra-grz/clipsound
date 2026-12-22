@@ -105,6 +105,8 @@ struct ClanPage: View {
                         Button { Task { await room.takeToSolo(s) } } label: { Image(systemName: "square.and.arrow.down") }
                             .buttonStyle(.borderless).help("In deine eigenen Sounds übernehmen")
                             .disabled(!s.available || room.busy)
+                        Link(destination: Account.reportURL(s, clan: room.name)) { Image(systemName: "flag") }
+                            .buttonStyle(.borderless).help("Sound melden").accessibilityLabel("\(s.title) melden")
                         if room.isAdmin {
                             Button { pendingDelete = s } label: { Image(systemName: "trash") }
                                 .buttonStyle(.borderless).foregroundStyle(.red).help("Aus dem Clan löschen (nur Admins)")
